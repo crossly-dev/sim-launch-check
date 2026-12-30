@@ -7,13 +7,23 @@ appId: net.crossly.app
 - tapOn: "you@example.com"
 - waitForAnimationToEnd:
     timeout: 5000
-- inputText: ${EMAIL}
-- extendedWaitUntil:
-    visible: ${EMAIL}
-    timeout: 20000
+# The simulator drops the first keystrokes while the keyboard is still coming up: warm it up, then type and
+# re-type until the whole address is in the field.
+- inputText: "xxxx"
+- eraseText: 10
+- retry:
+    maxRetries: 4
+    commands:
+      - eraseText: 60
+      - inputText: ${EMAIL}
+      - extendedWaitUntil:
+          visible: ${EMAIL}
+          timeout: 8000
 - tapOn: "••••••••"
 - waitForAnimationToEnd:
     timeout: 5000
+- inputText: "xxxx"
+- eraseText: 10
 - inputText: ${PASSWORD}
 - tapOn: "Welcome back"
 - waitForAnimationToEnd:
