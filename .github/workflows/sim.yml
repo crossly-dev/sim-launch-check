@@ -60,9 +60,8 @@ jobs:
           xcrun simctl boot "$PHONE"; xcrun simctl bootstatus "$PHONE" -b
           if [ -n "$wos" ] && [ "$wos" != null ] && [ -n "$watch_type" ] && [ "$watch_type" != null ]; then
             WATCH=$(xcrun simctl create ci-watch "$watch_type" "$wos")
-            echo "WATCH=$WATCH" >> "$GITHUB_ENV"
             xcrun simctl pair "$WATCH" "$PHONE" || true
-            xcrun simctl boot "$WATCH"; xcrun simctl bootstatus "$WATCH" -b
+            if xcrun simctl boot "$WATCH" && xcrun simctl bootstatus "$WATCH" -b; then echo "WATCH=$WATCH" >> "$GITHUB_ENV"; else echo "WATCH SIMULATOR DID NOT BOOT"; fi
           fi
       - name: Install and launch the phone app
         run: |
