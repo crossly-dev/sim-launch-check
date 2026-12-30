@@ -46,12 +46,14 @@ jobs:
           test -d "$APP/Watch/CrosslyWatch.app"
       - name: Simulators
         run: |
+          app=$(ls -d /Applications/Xcode_*.app | grep -v -i -E "beta|rc" | sort -V | tail -1)
+          sudo xcode-select -s "$app/Contents/Developer"
           xcodebuild -version
           xcrun simctl list runtimes
           ios=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.name | startswith("iOS")))] | sort_by(.version | split(".") | map(tonumber? // 0)) | last | .identifier')
           wos=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.name | startswith("watchOS")))] | sort_by(.version | split(".") | map(tonumber? // 0)) | last | .identifier')
-          phone_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | test("^iPhone 1[5-9]( Pro)?$"))] | last | .identifier')
-          watch_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | test("^Apple Watch Series (10|11|12) \(46mm\)$"))] | last | .identifier')
+          phone_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name == "iPhone 17" or .name == "iPhone 16" or .name == "iPhone 15")] | last | .identifier')
+          watch_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select((.name | startswith("Apple Watch Series 1")) and (.name | contains("46mm")))] | last | .identifier')
           echo "$ios $wos $phone_type $watch_type"
           PHONE=$(xcrun simctl create ci-phone "$phone_type" "$ios")
           echo "PHONE=$PHONE" >> "$GITHUB_ENV"
