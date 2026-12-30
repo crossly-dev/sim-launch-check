@@ -26,6 +26,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          EMAIL: ${{ secrets.REVIEW_EMAIL }}
+          PASSWORD: ${{ secrets.REVIEW_PASSWORD }}
+          MAESTRO_CLI_NO_ANALYTICS: 1
         with:
           api-level: 34
           arch: x86_64
@@ -43,6 +47,14 @@ jobs:
             grep -n -A12 "FATAL EXCEPTION" shots/logcat.txt | head -60 || true
             grep -n "ReactNativeJS" shots/logcat.txt | grep -i -E "error|undefined is not|cannot" | head -20 || true
             if adb shell pidof net.crossly.app; then echo "ANDROID APP RUNNING"; else echo "ANDROID APP NOT RUNNING"; exit 1; fi
+            curl -fsSL "https://get.maestro.mobile.dev" | bash
+            $HOME/.maestro/bin/maestro test -e EMAIL="$EMAIL" -e PASSWORD="$PASSWORD" --test-output-dir shots/maestro flows/signin-android.yaml || echo "MAESTRO FAILED"
+            sleep 20
+            adb exec-out screencap -p > shots/android-end.png
+            adb logcat -d > shots/logcat-end.txt
+            grep -n -A25 "FATAL EXCEPTION" shots/logcat-end.txt | head -120 || true
+            grep "ReactNativeJS" shots/logcat-end.txt | tail -30 || true
+            if adb shell pidof net.crossly.app; then echo "ANDROID APP RUNNING AT END"; else echo "ANDROID APP NOT RUNNING AT END"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
