@@ -81,6 +81,18 @@ jobs:
           sleep 15
           xcrun simctl io "$WATCH" screenshot shots/watch-launch.png
           if xcrun simctl spawn "$WATCH" launchctl list | grep -q "$WATCH_BUNDLE_ID"; then echo "WATCH APP RUNNING"; else echo "WATCH APP NOT RUNNING"; exit 1; fi
+      - name: Watch app screens from its own fixtures
+        if: env.WATCH != ''
+        continue-on-error: true
+        run: |
+          # The embedded watch app, answered from the fixtures compiled into simulator builds (SimulatorHooks.swift).
+          xcrun simctl terminate "$WATCH" "$WATCH_BUNDLE_ID" || true
+          for fixture in today partial empty; do
+            SIMCTL_CHILD_CROSSLY_WATCH_CREDENTIAL='{"token":"fixture","apiBase":"https://crossly.net","account":"fixture@example.com"}'             SIMCTL_CHILD_CROSSLY_WATCH_FIXTURES=$fixture               xcrun simctl launch "$WATCH" "$WATCH_BUNDLE_ID"; sleep 10
+            xcrun simctl io "$WATCH" screenshot "shots/watch-fixture-$fixture.png" || true
+            xcrun simctl terminate "$WATCH" "$WATCH_BUNDLE_ID" || true
+          done
+          xcrun simctl launch "$WATCH" "$WATCH_BUNDLE_ID" || true
       - name: Sign in (Maestro)
         if: inputs.signin
         continue-on-error: true
