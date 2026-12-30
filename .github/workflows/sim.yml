@@ -100,6 +100,11 @@ jobs:
           xcrun simctl spawn "$PHONE" launchctl list | grep "$BUNDLE_ID" && echo "PHONE APP STILL RUNNING" || echo "PHONE APP NOT RUNNING AT END"
           if [ -n "$WATCH" ]; then sleep 20; xcrun simctl io "$WATCH" screenshot shots/watch-end.png || true; fi
           cp -r ~/.maestro/tests shots/maestro-tests 2>/dev/null || true
+          mkdir -p shots/crash
+          cp ~/Library/Logs/DiagnosticReports/*Crossly* shots/crash/ 2>/dev/null || true
+          ls ~/Library/Logs/DiagnosticReports/ || true
+          xcrun simctl spawn "$PHONE" log show --last 15m --style compact --predicate 'process == "Crossly" OR processImagePath CONTAINS "Crossly" OR eventMessage CONTAINS "net.crossly.app"' > shots/crash/phone-log.txt 2>/dev/null || true
+          grep -i -E "fatal|exception|crash|terminat|precondition|unrecognized|Unhandled JS|Error:" shots/crash/phone-log.txt | tail -60 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
