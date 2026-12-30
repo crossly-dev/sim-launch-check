@@ -1,0 +1,100 @@
+name: Simulator launch check (buyer app)
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        default: macos-26
+      signin:
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  sim:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    env:
+      BUNDLE_ID: net.crossly.shop
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the build
+        env:
+          APP_URL: ${{ secrets.BUYER_APP_URL }}
+        run: |
+          mkdir app shots && cd app
+          curl -fsSL "$APP_URL" -o build.tar.gz
+          tar xzf build.tar.gz
+          APP=$(find . -maxdepth 2 -name '*.app' | head -1)
+          echo "APP=$PWD/$APP" >> "$GITHUB_ENV"
+      - name: What is in the build
+        run: |
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' "$APP/Info.plist"
+          PROC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
+          echo "PROC=$PROC" >> "$GITHUB_ENV"
+          echo "--- PlugIns"; ls "$APP/PlugIns" || true
+          for p in "$APP"/PlugIns/*.appex; do
+            [ -e "$p" ] || continue
+            echo "== $p"
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$p/Info.plist"
+            /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$p/Info.plist" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c 'Print :CrosslyWidgetAppGroup' "$p/Info.plist" 2>/dev/null || true
+            ls "$p" | head -30
+            lipo -archs "$p/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$p/Info.plist")" || true
+          done
+          lipo -archs "$APP/$PROC"
+          echo "--- App Intents metadata, Live Activities, quick actions"
+          ls -d "$APP/Metadata.appintents" || true
+          /usr/libexec/PlistBuddy -c 'Print :NSSupportsLiveActivities' "$APP/Info.plist" || true
+          /usr/libexec/PlistBuddy -c 'Print :UIApplicationShortcutItems' "$APP/Info.plist" || true
+          test -d "$APP/PlugIns/CrosslyVaultWidget.appex"
+          test -d "$APP/PlugIns/CrosslyShare.appex"
+      - name: Simulator
+        run: |
+          app=$(ls -d /Applications/Xcode_*.app | grep -v -i -E "beta|rc" | sort -V | tail -1)
+          sudo xcode-select -s "$app/Contents/Developer"
+          xcodebuild -version
+          ios=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.name | startswith("iOS")))] | sort_by(.version | split(".") | map(tonumber? // 0)) | last | .identifier')
+          phone_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name == "iPhone 17" or .name == "iPhone 16" or .name == "iPhone 15")] | last | .identifier')
+          echo "$ios $phone_type"
+          PHONE=$(xcrun simctl create ci-phone "$phone_type" "$ios")
+          echo "PHONE=$PHONE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$PHONE"; xcrun simctl bootstatus "$PHONE" -b
+      - name: Install and launch the phone app
+        run: |
+          xcrun simctl install "$PHONE" "$APP"
+          xcrun simctl launch "$PHONE" "$BUNDLE_ID"
+          sleep 40
+          xcrun simctl io "$PHONE" screenshot shots/phone-launch.png
+          if xcrun simctl spawn "$PHONE" launchctl list | grep -q "$BUNDLE_ID"; then echo "PHONE APP RUNNING"; else echo "PHONE APP NOT RUNNING"; exit 1; fi
+          xcrun simctl spawn "$PHONE" log show --last 2m --predicate "process == \"$PROC\"" --style compact 2>/dev/null | grep -i -E "error|exception|fatal|unhandled" | tail -40 || true
+          echo "--- extensions the system knows"
+          xcrun simctl spawn "$PHONE" pluginkit -m -A 2>/dev/null | grep -i crossly || true
+      - name: Sign in (Maestro)
+        if: inputs.signin
+        continue-on-error: true
+        env:
+          EMAIL: ${{ secrets.BUYER_REVIEW_EMAIL }}
+          PASSWORD: ${{ secrets.BUYER_REVIEW_PASSWORD }}
+          MAESTRO_CLI_NO_ANALYTICS: 1
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: 600000
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          export PATH="$PATH:$HOME/.maestro/bin"
+          maestro --device "$PHONE" test -e EMAIL="$EMAIL" -e PASSWORD="$PASSWORD" --test-output-dir shots/maestro flows/signin-buyer.yaml && echo "MAESTRO PASSED" || { echo "MAESTRO FAILED"; exit 1; }
+      - name: After sign-in
+        if: always()
+        run: |
+          xcrun simctl io "$PHONE" screenshot shots/phone-end.png || true
+          xcrun simctl spawn "$PHONE" launchctl list | grep "$BUNDLE_ID" && echo "PHONE APP STILL RUNNING" || echo "PHONE APP NOT RUNNING AT END"
+          cp -r ~/.maestro/tests shots/maestro-tests 2>/dev/null || true
+          mkdir -p shots/crash
+          cp ~/Library/Logs/DiagnosticReports/*Crossly* shots/crash/ 2>/dev/null || true
+          ls ~/Library/Logs/DiagnosticReports/ || true
+          xcrun simctl spawn "$PHONE" log show --last 15m --style compact --predicate 'processImagePath CONTAINS "Crossly" OR eventMessage CONTAINS "net.crossly.shop"' > shots/crash/phone-log.txt 2>/dev/null || true
+          grep -i -E "fatal|exception|crash|terminat|precondition|unrecognized|Unhandled JS|Error:" shots/crash/phone-log.txt | tail -60 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: buyer-shots
+          path: shots
+          retention-days: 1
