@@ -35,12 +35,16 @@ appId: net.crossly.shop
           timeout: 15000
 - takeScreenshot: 04-home
 - tapOn:
-    text: "Me.*"
+    text: "Me"
     optional: true
 - waitForAnimationToEnd:
     timeout: 15000
 - takeScreenshot: 05-me
 - openLink: crosslyshop://settings/surfaces
+# iOS asks before it follows a custom-scheme link.
+- tapOn:
+    text: "Open"
+    optional: true
 - extendedWaitUntil:
     visible: "Widgets & shortcuts"
     timeout: 30000
