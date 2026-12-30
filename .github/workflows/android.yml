@@ -1,0 +1,51 @@
+name: Android launch check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Universal APK from the bundle
+        env:
+          AAB_URL: ${{ secrets.AAB_URL }}
+        run: |
+          curl -fsSL "$AAB_URL" -o app.aab
+          curl -fsSL -o bundletool.jar https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
+          keytool -genkeypair -keystore debug.jks -storepass android -keypass android -alias debug -keyalg RSA -keysize 2048 -validity 30 -dname "CN=debug" >/dev/null 2>&1
+          java -jar bundletool.jar build-apks --bundle app.aab --output app.apks --mode universal --ks debug.jks --ks-pass pass:android --ks-key-alias debug --key-pass pass:android
+          unzip -o -q app.apks universal.apk
+          ls -la universal.apk
+          mkdir -p shots
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb install -r universal.apk
+            adb logcat -c
+            adb shell monkey -p net.crossly.app -c android.intent.category.LAUNCHER 1
+            sleep 50
+            adb exec-out screencap -p > shots/android-launch.png
+            adb logcat -d > shots/logcat.txt
+            grep -n -A12 "FATAL EXCEPTION" shots/logcat.txt | head -60 || true
+            grep -n "ReactNativeJS" shots/logcat.txt | grep -i -E "error|undefined is not|cannot" | head -20 || true
+            if adb shell pidof net.crossly.app; then echo "ANDROID APP RUNNING"; else echo "ANDROID APP NOT RUNNING"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-shots
+          path: shots
+          retention-days: 2
