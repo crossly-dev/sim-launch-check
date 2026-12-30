@@ -1,0 +1,48 @@
+name: Register the App Group
+# Xcode automatic signing registers what the App Store Connect API cannot: the App Group, and its assignment to
+# the app and its two extensions. Nothing built here is kept.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        default: macos-15-intel
+permissions:
+  contents: read
+jobs:
+  register:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Project
+        working-directory: groupsetup
+        run: |
+          brew install xcodegen >/dev/null 2>&1 || true
+          xcodegen generate
+          xcodebuild -version
+      - name: Build with provisioning updates
+        working-directory: groupsetup
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/key.p8"
+          printf '%s' "$ASC_KEY_P8" > "$key"
+          set +e
+          xcodebuild -project GroupSetup.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            build 2>&1 | tee "$RUNNER_TEMP/build.log" | grep -v -E '^\s*(cd|export|/Applications|builtin-|Compile|SwiftCompile|Ld|CodeSign|CpResource|ProcessInfoPlist|Touch|RegisterExecutionPolicyException|Validate|GenerateDSYMFile|Copy|ExtractAppIntentsMetadata|SwiftDriver|SwiftEmitModule|WriteAuxiliaryFile|MkDir|ProcessProductPackaging|CreateBuildDirectory|ClangStatCache|EmitSwiftModule|SwiftMergeGeneratedHeaders|AppIntents|ConstructStubExecutorLinkFileList|Strip|SetOwnerAndGroup|SetMode)' | tail -80
+          rc=${PIPESTATUS[0]}
+          rm -f "$key"
+          echo "xcodebuild exit $rc"
+          app="$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/App.app"
+          if [ -d "$app" ]; then
+            for b in "$app" "$app"/PlugIns/*.appex; do
+              echo "== $b"; codesign -d --entitlements - "$b" 2>/dev/null | grep -A3 application-groups
+            done
+          fi
+          exit $rc

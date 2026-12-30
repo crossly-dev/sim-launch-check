@@ -1,0 +1,59 @@
+name: GroupSetup
+options:
+  deploymentTarget:
+    iOS: "16.4"
+settings:
+  base:
+    DEVELOPMENT_TEAM: LB4397Q8XJ
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  App:
+    type: application
+    platform: iOS
+    sources: [App]
+    info:
+      path: App/Info.plist
+      properties:
+        UILaunchScreen: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.crossly.app
+        CODE_SIGN_ENTITLEMENTS: Group.entitlements
+    dependencies:
+      - target: Widgets
+      - target: Share
+  Widgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets]
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Crossly
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.crossly.app.widgets
+        CODE_SIGN_ENTITLEMENTS: Group.entitlements
+  Share:
+    type: app-extension
+    platform: iOS
+    sources: [Share]
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: Crossly
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.crossly.app.share
+        CODE_SIGN_ENTITLEMENTS: Group.entitlements
