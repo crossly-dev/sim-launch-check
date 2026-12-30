@@ -1,0 +1,24 @@
+appId: net.crossly.app
+---
+- extendedWaitUntil:
+    visible: "Welcome back"
+    timeout: 60000
+- takeScreenshot: 01-login
+- tapOn: "you@example.com"
+- inputText: ${EMAIL}
+- tapOn: "••••••••"
+- inputText: ${PASSWORD}
+- tapOn: "Welcome back"
+- tapOn:
+    text: "Sign in"
+- extendedWaitUntil:
+    notVisible: "Welcome back"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "Not Now"
+    commands:
+      - tapOn: "Not Now"
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: 02-signed-in

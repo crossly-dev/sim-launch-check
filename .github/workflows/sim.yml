@@ -1,0 +1,106 @@
+name: Simulator launch check
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        default: macos-26
+      signin:
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  sim:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    env:
+      BUNDLE_ID: net.crossly.app
+      WATCH_BUNDLE_ID: net.crossly.app.watchkitapp
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the build
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          mkdir app shots && cd app
+          curl -fsSL "$APP_URL" -o build.tar.gz
+          tar xzf build.tar.gz
+          APP=$(find . -maxdepth 2 -name '*.app' | head -1)
+          echo "APP=$PWD/$APP" >> "$GITHUB_ENV"
+      - name: What is in the build
+        run: |
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' "$APP/Info.plist"
+          echo "--- PlugIns"; ls "$APP/PlugIns" || true
+          echo "--- Watch"; ls "$APP/Watch" || true
+          for p in "$APP"/PlugIns/*.appex "$APP"/Watch/*.app; do
+            [ -e "$p" ] || continue
+            echo "== $p"
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$p/Info.plist"
+            /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$p/Info.plist" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c 'Print :WKCompanionAppBundleIdentifier' "$p/Info.plist" 2>/dev/null || true
+            lipo -archs "$p/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$p/Info.plist")" || true
+          done
+          lipo -archs "$APP/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
+          test -d "$APP/PlugIns/CrosslyWidgets.appex"
+          test -d "$APP/PlugIns/CrosslyShare.appex"
+          test -d "$APP/Watch/CrosslyWatch.app"
+      - name: Simulators
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          ios=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.name | startswith("iOS")))] | sort_by(.version | split(".") | map(tonumber? // 0)) | last | .identifier')
+          wos=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.name | startswith("watchOS")))] | sort_by(.version | split(".") | map(tonumber? // 0)) | last | .identifier')
+          phone_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | test("^iPhone 1[5-9]( Pro)?$"))] | last | .identifier')
+          watch_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | test("^Apple Watch Series (10|11|12) \(46mm\)$"))] | last | .identifier')
+          echo "$ios $wos $phone_type $watch_type"
+          PHONE=$(xcrun simctl create ci-phone "$phone_type" "$ios")
+          echo "PHONE=$PHONE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$PHONE"; xcrun simctl bootstatus "$PHONE" -b
+          if [ -n "$wos" ] && [ "$wos" != null ] && [ -n "$watch_type" ] && [ "$watch_type" != null ]; then
+            WATCH=$(xcrun simctl create ci-watch "$watch_type" "$wos")
+            echo "WATCH=$WATCH" >> "$GITHUB_ENV"
+            xcrun simctl pair "$WATCH" "$PHONE" || true
+            xcrun simctl boot "$WATCH"; xcrun simctl bootstatus "$WATCH" -b
+          fi
+      - name: Install and launch the phone app
+        run: |
+          xcrun simctl install "$PHONE" "$APP"
+          xcrun simctl launch "$PHONE" "$BUNDLE_ID"
+          sleep 40
+          xcrun simctl io "$PHONE" screenshot shots/phone-launch.png
+          if xcrun simctl spawn "$PHONE" launchctl list | grep -q "$BUNDLE_ID"; then echo "PHONE APP RUNNING"; else echo "PHONE APP NOT RUNNING"; exit 1; fi
+          xcrun simctl spawn "$PHONE" log show --last 2m --predicate 'process == "Crossly"' --style compact 2>/dev/null | grep -i -E "error|exception|fatal|unhandled" | tail -40 || true
+          echo "--- extensions the system knows"
+          xcrun simctl spawn "$PHONE" pluginkit -m -A 2>/dev/null | grep -i crossly || true
+      - name: Launch the watch app
+        if: env.WATCH != ''
+        run: |
+          xcrun simctl install "$WATCH" "$APP/Watch/CrosslyWatch.app" || xcrun simctl listapps "$WATCH" | grep -i crossly
+          xcrun simctl launch "$WATCH" "$WATCH_BUNDLE_ID"
+          sleep 15
+          xcrun simctl io "$WATCH" screenshot shots/watch-launch.png
+          if xcrun simctl spawn "$WATCH" launchctl list | grep -q "$WATCH_BUNDLE_ID"; then echo "WATCH APP RUNNING"; else echo "WATCH APP NOT RUNNING"; exit 1; fi
+      - name: Sign in (Maestro)
+        if: inputs.signin
+        continue-on-error: true
+        env:
+          EMAIL: ${{ secrets.REVIEW_EMAIL }}
+          PASSWORD: ${{ secrets.REVIEW_PASSWORD }}
+          MAESTRO_CLI_NO_ANALYTICS: 1
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          export PATH="$PATH:$HOME/.maestro/bin"
+          maestro --device "$PHONE" test -e EMAIL="$EMAIL" -e PASSWORD="$PASSWORD" --test-output-dir shots/maestro flows/signin.yaml
+      - name: After sign-in
+        if: always()
+        run: |
+          xcrun simctl io "$PHONE" screenshot shots/phone-end.png || true
+          xcrun simctl spawn "$PHONE" launchctl list | grep "$BUNDLE_ID" && echo "PHONE APP STILL RUNNING" || echo "PHONE APP NOT RUNNING AT END"
+          if [ -n "$WATCH" ]; then sleep 20; xcrun simctl io "$WATCH" screenshot shots/watch-end.png || true; fi
+          cp -r ~/.maestro/tests shots/maestro-tests 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
+          retention-days: 2
