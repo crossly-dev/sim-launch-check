@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 45
     env:
       BUNDLE_ID: net.crossly.shop
+      WATCH_BUNDLE_ID: net.crossly.shop.watchkitapp
     steps:
       - uses: actions/checkout@v4
       - name: Download the build
@@ -32,6 +33,14 @@ jobs:
           PROC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
           echo "PROC=$PROC" >> "$GITHUB_ENV"
           echo "--- PlugIns"; ls "$APP/PlugIns" || true
+          echo "--- Watch"; ls "$APP/Watch" || true
+          for w in "$APP"/Watch/*.app; do
+            [ -e "$w" ] || continue
+            echo "== $w"
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :WKCompanionAppBundleIdentifier' "$w/Info.plist" || true
+            ls "$w/PlugIns" 2>/dev/null || true
+            for x in "$w"/PlugIns/*.appex; do [ -e "$x" ] && /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$x/Info.plist"; done
+          done
           for p in "$APP"/PlugIns/*.appex; do
             [ -e "$p" ] || continue
             echo "== $p"
@@ -59,6 +68,14 @@ jobs:
           PHONE=$(xcrun simctl create ci-phone "$phone_type" "$ios")
           echo "PHONE=$PHONE" >> "$GITHUB_ENV"
           xcrun simctl boot "$PHONE"; xcrun simctl bootstatus "$PHONE" -b
+          wos=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.name | startswith("watchOS")))] | sort_by(.version | split(".") | map(tonumber? // 0)) | last | .identifier')
+          watch_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select((.name | startswith("Apple Watch Series 1")) and (.name | contains("46mm")))] | last | .identifier')
+          echo "$wos $watch_type"
+          if [ -d "$APP/Watch" ] && [ -n "$wos" ] && [ "$wos" != null ] && [ -n "$watch_type" ] && [ "$watch_type" != null ]; then
+            WATCH=$(xcrun simctl create ci-watch "$watch_type" "$wos")
+            xcrun simctl pair "$WATCH" "$PHONE" || true
+            if xcrun simctl boot "$WATCH" && xcrun simctl bootstatus "$WATCH" -b; then echo "WATCH=$WATCH" >> "$GITHUB_ENV"; else echo "WATCH SIMULATOR DID NOT BOOT"; fi
+          fi
       - name: Install and launch the phone app
         run: |
           xcrun simctl install "$PHONE" "$APP"
@@ -69,6 +86,25 @@ jobs:
           xcrun simctl spawn "$PHONE" log show --last 2m --predicate "process == \"$PROC\"" --style compact 2>/dev/null | grep -i -E "error|exception|fatal|unhandled" | tail -40 || true
           echo "--- extensions the system knows"
           xcrun simctl spawn "$PHONE" pluginkit -m -A 2>/dev/null | grep -i crossly || true
+      - name: Launch the watch app
+        if: env.WATCH != ''
+        run: |
+          xcrun simctl install "$WATCH" "$APP/Watch/CrosslyShopWatch.app" || xcrun simctl listapps "$WATCH" | grep -i crossly
+          xcrun simctl launch "$WATCH" "$WATCH_BUNDLE_ID"
+          sleep 15
+          xcrun simctl io "$WATCH" screenshot shots/watch-launch.png
+          if xcrun simctl spawn "$WATCH" launchctl list | grep -q "$WATCH_BUNDLE_ID"; then echo "WATCH APP RUNNING"; else echo "WATCH APP NOT RUNNING"; exit 1; fi
+      - name: Watch app screens from its own fixtures
+        if: env.WATCH != ''
+        continue-on-error: true
+        run: |
+          xcrun simctl terminate "$WATCH" "$WATCH_BUNDLE_ID" || true
+          for fixture in busy empty; do
+            SIMCTL_CHILD_CROSSLY_WATCH_CREDENTIAL='{"token":"fixture","apiBase":"https://crossly.net/api","account":"fixture@example.com"}' SIMCTL_CHILD_CROSSLY_WATCH_FIXTURES=$fixture xcrun simctl launch "$WATCH" "$WATCH_BUNDLE_ID"; sleep 10
+            xcrun simctl io "$WATCH" screenshot "shots/watch-fixture-$fixture.png" || true
+            xcrun simctl terminate "$WATCH" "$WATCH_BUNDLE_ID" || true
+          done
+          xcrun simctl launch "$WATCH" "$WATCH_BUNDLE_ID" || true
       - name: Sign in (Maestro)
         if: inputs.signin
         continue-on-error: true
