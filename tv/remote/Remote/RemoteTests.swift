@@ -23,7 +23,9 @@ final class RemoteTests: XCTestCase {
 
         while Date() < deadline {
             guard let data = fm.contents(atPath: cmdPath), let raw = String(data: data, encoding: .utf8) else {
-                Thread.sleep(forTimeInterval: 0.2)
+                // Not Thread.sleep: the runner is an app, and once the TV app is in front of it tvOS expects it to
+                // answer its own life-cycle events on this thread. A blocked main thread is killed after ~30 s.
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
                 continue
             }
             try? fm.removeItem(atPath: cmdPath)
