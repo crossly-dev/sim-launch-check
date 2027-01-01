@@ -47,6 +47,12 @@ android_setup() {
   android_press home
   sleep 8
   snap launcher
+  # The launcher's Apps view, where a sideloaded app shows its banner.
+  adb shell am start -a android.intent.action.ALL_APPS </dev/null >/dev/null 2>&1 || true
+  sleep 5
+  snap launcher-apps
+  android_press home
+  sleep 3
   adb logcat -c </dev/null
   adb shell monkey -p "$BUNDLE" -c android.intent.category.LEANBACK_LAUNCHER 1 </dev/null
   sleep 45
