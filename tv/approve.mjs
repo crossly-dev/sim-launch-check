@@ -59,7 +59,12 @@ const controls = async (page) =>
     ),
   );
 
-const browser = await chromium.launch({ headless: true, args: ['--disable-gpu'] });
+const browser = await chromium.launch({
+  headless: true,
+  args: ['--disable-gpu'],
+  // BROWSER_CHANNEL=chrome uses the machine's own Chrome (the CI runners have one) instead of a downloaded browser.
+  ...(process.env.BROWSER_CHANNEL ? { channel: process.env.BROWSER_CHANNEL } : {}),
+});
 let code = 1;
 try {
   const ctx = await browser.newContext({

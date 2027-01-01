@@ -38,12 +38,12 @@ jobs:
         working-directory: tv
         run: |
           npm install --no-audit --no-fund
-          npx playwright install chromium
       - name: Run the app
         env:
           EMAIL: ${{ matrix.app == 'seller' && secrets.REVIEW_EMAIL || secrets.BUYER_REVIEW_EMAIL }}
           PASSWORD: ${{ matrix.app == 'seller' && secrets.REVIEW_PASSWORD || secrets.BUYER_REVIEW_PASSWORD }}
           SIGNIN: ${{ inputs.signin }}
+          BROWSER_CHANNEL: chrome
         run: bash tv/run.sh tvos ${{ matrix.app }}
       - uses: actions/upload-artifact@v4
         if: always()
