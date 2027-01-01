@@ -1,31 +1,38 @@
 # Crossly (seller) after sign-in. Tabs: Today, Now, To ship, Sales, Stock, Settings. A tab shows when it has focus.
 shot today
-down today-down
+down today-first-card
+select order-from-today
+back today-after-back
 up
 right now
-down now-down
-up
 right to-ship
 down to-ship-first
 down to-ship-second
 select order
 back to-ship-after-back
-up
-up
 right sales
 down sales-first
+down sales-second
 back back-goes-to-today
 right
 right
 right
 right stock
-down stock-first
+down stock-down
 up
 right settings
-down settings-first
-down settings-second
-down settings-third
+down settings-sign-out
+down settings-ambient
+# Ambient mode: 5 minutes -> 15 -> off -> 2 minutes, then leave the remote alone past the two minutes.
+select
+select
+select settings-ambient-2-minutes
+wait 140
+shot ambient
+down ambient-woken
 up
-up settings-first-again
+up settings-sign-out-again
 select sign-out-confirm
 select signed-out
+# Menu / Back on the first screen must leave the app.
+back left-the-app

@@ -88,9 +88,9 @@ tvos_press() {
 }
 tvos_shot() { xcrun simctl io "$TV" screenshot "$1" >/dev/null 2>&1; }
 # Reading the screen's text asks XCTest for a snapshot of an app that is never idle (React Native keeps a display
-# link running); it is off unless TVOS_DUMPS=1, and tried once at the very end either way.
+# link running); TVOS_DUMPS=0 turns it off (it is still tried once at the very end).
 tvos_dump() {
-  if [ "${TVOS_DUMPS:-0}" = 1 ]; then remote "dump $1" >/dev/null 2>&1 || echo "no dump" > "$1"; else echo "no dump" > "$1"; fi
+  if [ "${TVOS_DUMPS:-1}" = 1 ]; then remote "dump $1" >/dev/null 2>&1 || echo "no dump" > "$1"; else echo "no dump" > "$1"; fi
 }
 tvos_running() {
   local list
