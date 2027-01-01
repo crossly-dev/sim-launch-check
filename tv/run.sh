@@ -12,8 +12,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 SHOTS="${SHOTS:-$PWD/shots}"
 mkdir -p "$SHOTS/dumps"
 case "$VARIANT" in
-  seller) BUNDLE=net.crossly.tv ;;
-  buyer) BUNDLE=net.crossly.shop.tv ;;
+  seller) BUNDLE=net.crossly.app ;;
+  buyer) BUNDLE=net.crossly.shop ;;
   *) echo "seller or buyer"; exit 64 ;;
 esac
 N=0
