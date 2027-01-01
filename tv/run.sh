@@ -6,6 +6,7 @@
 # Prints no secret: the sign-in code is masked, the account never leaves approve.mjs.
 set -uo pipefail
 PLATFORM="$1"
+case "$PLATFORM" in tvos) P=tvos ;; androidtv) P=android ;; *) echo "tvos or androidtv"; exit 64 ;; esac
 VARIANT="$2"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SHOTS="${SHOTS:-$PWD/shots}"
@@ -159,16 +160,16 @@ tvos_logs() {
 }
 
 # ---------------------------------------------------------------- both
-press() { "${PLATFORM}_press" "$@"; }
-running() { "${PLATFORM}_running"; }
+press() { "${P}_press" "$@"; }
+running() { "${P}_running"; }
 snap() {
   N=$((N + 1))
   local name
   name=$(printf '%02d-%s' "$N" "$1")
   LAST="$SHOTS/$name.png"
   LASTDUMP="$SHOTS/dumps/$name.txt"
-  "${PLATFORM}_shot" "$LAST"
-  "${PLATFORM}_dump" "$LASTDUMP"
+  "${P}_shot" "$LAST"
+  "${P}_dump" "$LASTDUMP"
   echo "shot $name"
 }
 # A tour is a file of lines "<key> [name]": press the key, and with a name, wait and take a screenshot.
@@ -224,9 +225,9 @@ sign_in() {
   echo "SIGN-IN: COMPLETED"
 }
 
-"${PLATFORM}_setup"
+"${P}_setup"
 snap launch
-if running; then echo "APP RUNNING"; else echo "APP NOT RUNNING AFTER LAUNCH"; "${PLATFORM}_logs"; exit 1; fi
+if running; then echo "APP RUNNING"; else echo "APP NOT RUNNING AFTER LAUNCH"; "${P}_logs"; exit 1; fi
 
 [ -f "$HERE/tours/$VARIANT-signed-out.txt" ] && tour "$HERE/tours/$VARIANT-signed-out.txt"
 if [ "${SIGNIN:-true}" = true ] && sign_in; then
@@ -235,5 +236,5 @@ else
   echo "NO SIGNED-IN TOUR"
 fi
 if running; then echo "APP RUNNING AT END"; else echo "APP NOT RUNNING AT END"; fi
-"${PLATFORM}_logs"
+"${P}_logs"
 ls "$SHOTS"
