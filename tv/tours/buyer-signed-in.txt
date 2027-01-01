@@ -1,25 +1,32 @@
 # Crossly Shop (buyer) after sign-in, which was started from the Orders tab.
 shot orders
-down orders-first
-select order
-back orders-after-back
-up
+down orders-down
 left home
-down home-first-card
-right home-second-card
-down home-second-rail
-select item
-right item-right
-select item-select
+down home-first-focus
+select item-first
 back home-after-back
-up
-up
-up home-top
+down
+down home-rail-first
+right home-rail-second
+select item
+wait 6
+shot item-later
+select item-next-photo
+right item-back-focus
+select home-after-item-back
 right
 right wishlist
 down wishlist-first
-up
+select item-from-wishlist
+back wishlist-after-back
 right settings
-down settings-first
+down settings-sign-out
 select sign-out-confirm
 select signed-out
+down signed-out-down
+up
+left
+left
+left home-signed-out-again
+# Back on the first screen must leave the app.
+back left-the-app

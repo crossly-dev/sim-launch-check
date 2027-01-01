@@ -236,6 +236,7 @@ sign_in() {
   echo "SIGN-IN: COMPLETED"
 }
 
+(cd "$HERE" && node imgprobe.mjs) || echo "photo probe failed"
 "${P}_setup"
 snap launch
 if running; then echo "APP RUNNING"; else echo "APP NOT RUNNING AFTER LAUNCH"; "${P}_logs"; exit 1; fi
