@@ -1,0 +1,53 @@
+name: TV launch check (tvOS)
+# Runs both TV apps in an Apple TV simulator: first screen, sign-in by code, a walk through the screens with the
+# remote. Screenshots are the artifact. See tv/run.sh.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        default: macos-26
+      signin:
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  tvos:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [seller, buyer]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download the build
+        env:
+          APP_URL: ${{ matrix.app == 'seller' && secrets.TV_SELLER_TVOS_URL || secrets.TV_BUYER_TVOS_URL }}
+        run: |
+          mkdir app shots && cd app
+          curl -fsSL "$APP_URL" -o build.tar.gz
+          tar xzf build.tar.gz
+          APP=$(find . -maxdepth 2 -name '*.app' | head -1)
+          echo "APP=$PWD/$APP" >> "$GITHUB_ENV"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :MinimumOSVersion' -c 'Print :DTPlatformName' -c 'Print :DTXcode' "$PWD/$APP/Info.plist"
+      - name: Tools for the sign-in
+        working-directory: tv
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install chromium
+      - name: Run the app
+        env:
+          EMAIL: ${{ matrix.app == 'seller' && secrets.REVIEW_EMAIL || secrets.BUYER_REVIEW_EMAIL }}
+          PASSWORD: ${{ matrix.app == 'seller' && secrets.REVIEW_PASSWORD || secrets.BUYER_REVIEW_PASSWORD }}
+          SIGNIN: ${{ inputs.signin }}
+        run: bash tv/run.sh tvos ${{ matrix.app }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tvos-${{ matrix.app }}
+          path: shots
+          retention-days: 1

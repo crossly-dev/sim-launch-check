@@ -1,0 +1,25 @@
+# Crossly Shop (buyer) after sign-in, which was started from the Orders tab.
+shot orders
+down orders-first
+select order
+back orders-after-back
+up
+left home
+down home-first-card
+right home-second-card
+down home-second-rail
+select item
+right item-right
+select item-select
+back home-after-back
+up
+up
+up home-top
+right
+right wishlist
+down wishlist-first
+up
+right settings
+down settings-first
+select sign-out-confirm
+select signed-out

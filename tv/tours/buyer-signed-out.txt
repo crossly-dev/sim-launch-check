@@ -1,0 +1,7 @@
+# Crossly Shop (buyer) opens signed out on the public shop. Tabs: Home, Orders, Wishlist, Settings.
+shot home-signed-out
+down home-first-card
+up
+right orders-signed-out
+down orders-sign-in-focus
+select link-opened

@@ -1,0 +1,31 @@
+# Crossly (seller) after sign-in. Tabs: Today, Now, To ship, Sales, Stock, Settings. A tab shows when it has focus.
+shot today
+down today-down
+up
+right now
+down now-down
+up
+right to-ship
+down to-ship-first
+down to-ship-second
+select order
+back to-ship-after-back
+up
+up
+right sales
+down sales-first
+back back-goes-to-today
+right
+right
+right
+right stock
+down stock-first
+up
+right settings
+down settings-first
+down settings-second
+down settings-third
+up
+up settings-first-again
+select sign-out-confirm
+select signed-out

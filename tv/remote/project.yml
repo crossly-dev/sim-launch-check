@@ -1,0 +1,40 @@
+name: Remote
+options:
+  deploymentTarget:
+    tvOS: "16.4"
+settings:
+  base:
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Host:
+    type: application
+    platform: tvOS
+    sources: [Host]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.crossly.ci.tvremote.host
+  Remote:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [Remote]
+    dependencies:
+      - target: Host
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.crossly.ci.tvremote
+        TEST_TARGET_NAME: Host
+schemes:
+  Remote:
+    build:
+      targets:
+        Host: all
+        Remote: [test]
+    test:
+      targets:
+        - Remote

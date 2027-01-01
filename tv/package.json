@@ -1,0 +1,10 @@
+{
+  "name": "tv-launch-check",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jsqr": "1.4.0",
+    "playwright": "1.60.0",
+    "pngjs": "7.0.0"
+  }
+}
