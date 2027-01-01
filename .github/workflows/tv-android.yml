@@ -7,6 +7,9 @@ on:
       signin:
         type: boolean
         default: true
+      apps:
+        description: Which apps, as a JSON list
+        default: '["seller", "buyer"]'
 permissions:
   contents: read
 jobs:
@@ -16,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [seller, buyer]
+        app: ${{ fromJSON(inputs.apps) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

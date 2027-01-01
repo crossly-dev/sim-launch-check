@@ -7,7 +7,7 @@ import XCTest
 ///   /private/tmp/tvremote/cmd   one command (written by the script, removed here when read)
 ///   /private/tmp/tvremote/ack   the answer (written here, removed by the script)
 ///
-/// Commands: up, down, left, right, select, menu, home, playpause, app <bundle id> (bring that app to the front),
+/// Commands: up, down, left, right, select, menu, home, playpause, app <bundle id> (name the app "dump" reads),
 /// dump <file> (what the screen says, as the accessibility tree, with which element has focus), quit.
 final class RemoteTests: XCTestCase {
     func testServe() {
@@ -42,9 +42,9 @@ final class RemoteTests: XCTestCase {
             case "home": remote.press(.home)
             case "playpause": remote.press(.playPause)
             case "app":
-                let target = XCUIApplication(bundleIdentifier: arg)
-                target.activate()
-                app = target
+                // No activate(): it waits for the app to be idle, and a React Native app never is. The script
+                // brings the app to the front itself (simctl launch); this only names the app for "dump".
+                app = XCUIApplication(bundleIdentifier: arg)
             case "dump":
                 let text = app?.debugDescription ?? "no app chosen"
                 try? text.write(toFile: arg, atomically: true, encoding: .utf8)

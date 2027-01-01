@@ -87,8 +87,16 @@ tvos_press() {
   if [ "$REMOTE_OK" = 1 ]; then remote "$key"; else tvos_key_fallback "$key"; fi
 }
 tvos_shot() { xcrun simctl io "$TV" screenshot "$1" >/dev/null 2>&1; }
-tvos_dump() { remote "dump $1" >/dev/null 2>&1 || echo "no dump" > "$1"; }
-tvos_running() { xcrun simctl spawn "$TV" launchctl list | grep -q "$BUNDLE"; }
+# Reading the screen's text asks XCTest for a snapshot of an app that is never idle (React Native keeps a display
+# link running); it is off unless TVOS_DUMPS=1, and tried once at the very end either way.
+tvos_dump() {
+  if [ "${TVOS_DUMPS:-0}" = 1 ]; then remote "dump $1" >/dev/null 2>&1 || echo "no dump" > "$1"; else echo "no dump" > "$1"; fi
+}
+tvos_running() {
+  local list
+  list=$(xcrun simctl spawn "$TV" launchctl list 2>/dev/null)
+  grep -q "$BUNDLE" <<< "$list"
+}
 tvos_start_remote() {
   local dd="${RUNNER_TEMP:-/tmp}/remote-dd" gen="${RUNNER_TEMP:-/tmp}"
   rm -rf "$RT"; mkdir -p "$RT"
@@ -142,11 +150,11 @@ tvos_setup() {
   xcrun simctl install "$TV" "$APP"
   sleep 5
   snap home-screen
-  xcrun simctl launch "$TV" "$BUNDLE"
-  # The remote builds while the app starts.
+  # The remote first: its runner app comes to the front when it starts, and the TV app must be in front of it.
   tvos_start_remote || echo "CONTINUING WITHOUT THE XCUITest REMOTE (keys go through the Simulator window, if that works)"
   if [ "$REMOTE_OK" = 1 ]; then remote "app $BUNDLE"; else open -a Simulator --args -CurrentDeviceUDID "$TV" || true; fi
-  sleep 20
+  xcrun simctl launch "$TV" "$BUNDLE"
+  sleep 30
 }
 tvos_logs() {
   local proc
@@ -156,7 +164,10 @@ tvos_logs() {
   grep -i -E "fatal|exception|unhandled|Error:|undefined is not" "$SHOTS/app-log.txt" | cut -c1-400 | tail -40 || true
   mkdir -p "$SHOTS/crash"
   cp ~/Library/Logs/DiagnosticReports/*Crossly* "$SHOTS/crash/" 2>/dev/null || true
-  [ "$REMOTE_OK" = 1 ] && remote quit
+  if [ "$REMOTE_OK" = 1 ]; then
+    if remote "dump $SHOTS/dumps/final.txt"; then echo "final dump: $(wc -l < "$SHOTS/dumps/final.txt") lines"; else echo "final dump: the remote did not answer"; fi
+    remote quit || true
+  fi
 }
 
 # ---------------------------------------------------------------- both
